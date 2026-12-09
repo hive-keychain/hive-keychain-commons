@@ -1,3 +1,5 @@
+import type { PortfolioMode } from './portfolio-api.interface';
+
 export type PortfolioFeatureState = 'activated' | 'deactivated' | 'comingSoon';
 
 export type PortfolioFeatureFlags = {
@@ -40,6 +42,24 @@ export const resolveVisiblePortfolioSections = (
     sections.push('history');
   }
   return sections;
+};
+
+/** null marks a preview; an explicitly supplied placeholder address is a real recipient. */
+export type PortfolioSwapQuoteRecipient = string | null | undefined;
+
+export const resolvePortfolioSwapQuoteRecipient = (
+  mode: PortfolioMode,
+  requiresRecipientInput: boolean,
+  resolvedToAddress: string | undefined,
+): PortfolioSwapQuoteRecipient =>
+  mode === 'swap' && requiresRecipientInput ? resolvedToAddress ?? null : undefined;
+
+export const resolvePortfolioQuoteAction = (
+  swapRecipient: PortfolioSwapQuoteRecipient,
+  providerCanExecute: boolean,
+): 'validate_recipient' | 'execute' | 'unavailable' => {
+  if (swapRecipient === null) return 'validate_recipient';
+  return providerCanExecute ? 'execute' : 'unavailable';
 };
 
 export type ExecutablePortfolioQuote = {

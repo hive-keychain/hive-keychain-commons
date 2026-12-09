@@ -22,6 +22,14 @@ export type HiveEngineBreakdownItem = {
   amount: number;
 };
 
+/** Incoming delegations belong to the delegator, not this account. */
+export const getOwnedHiveEngineBalance = (breakdown: HiveEngineBalanceBreakdown): number =>
+  breakdown.liquid +
+  breakdown.stake +
+  breakdown.delegationsOut +
+  breakdown.pendingUnstake +
+  breakdown.pendingUndelegations;
+
 export const hasHiveEngineBalanceBreakdown = (
   breakdown?: HiveEngineBalanceBreakdown | null,
 ): boolean => {

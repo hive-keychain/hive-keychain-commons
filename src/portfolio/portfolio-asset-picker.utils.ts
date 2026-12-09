@@ -1,5 +1,6 @@
 import { evmChainIdToDecimalPathSegment } from '../evm/chain-id.utils';
 import {
+  PortfolioCanonicalAsset,
   PortfolioChainDisplay,
   PortfolioChainDisplayRecord,
   PortfolioEcosystem,
@@ -13,6 +14,90 @@ export const EVM_CHAIN_FILTER_PREFIX = 'evm:';
 const HIVE_KEYCHAIN_SWAP_TARGET_SYMBOLS = new Set(['HIVE', 'HBD']);
 const HIVE_EXTERNAL_BRIDGE_TARGET_SYMBOLS = new Set(['HIVE']);
 const HIVE_SWAP_EXCLUDED_SYMBOLS = new Set(['HP']);
+const HIVE_CORE_SYMBOLS = new Set(['HIVE', 'HBD', 'HP']);
+
+export const getHivePortfolioRowEcosystem = (
+  symbol: string,
+): 'hive' | 'hive_engine' =>
+  HIVE_CORE_SYMBOLS.has(symbol.toUpperCase()) ? 'hive' : 'hive_engine';
+
+export const getContractAddressFromAssetId = (assetId: string): string | null => {
+  const tail = assetId.split(':').pop()?.toLowerCase() ?? '';
+  return /^0x[0-9a-f]{40}$/.test(tail) ? tail : null;
+};
+
+type CanonicalAssetLookup = {
+  firstByEcosystemAndSymbol: Map<string, PortfolioCanonicalAsset>;
+  evmBySymbol: Map<string, PortfolioCanonicalAsset[]>;
+  evmByContract: Map<string, PortfolioCanonicalAsset[]>;
+  assetIds: Set<string>;
+};
+
+const canonicalAssetLookups = new WeakMap<
+  readonly PortfolioCanonicalAsset[],
+  CanonicalAssetLookup
+>();
+
+const pushCanonicalAssetBucket = (
+  buckets: Map<string, PortfolioCanonicalAsset[]>,
+  key: string,
+  asset: PortfolioCanonicalAsset,
+) => {
+  const bucket = buckets.get(key);
+  if (bucket) {
+    bucket.push(asset);
+    return;
+  }
+  buckets.set(key, [asset]);
+};
+
+/** Reuse the index for an unchanged catalog; the first matching entry wins. */
+export const getCanonicalAssetLookup = (
+  assets: readonly PortfolioCanonicalAsset[],
+): CanonicalAssetLookup => {
+  const cached = canonicalAssetLookups.get(assets);
+  if (cached) return cached;
+
+  const lookup: CanonicalAssetLookup = {
+    firstByEcosystemAndSymbol: new Map(),
+    evmBySymbol: new Map(),
+    evmByContract: new Map(),
+    assetIds: new Set(),
+  };
+  for (const asset of assets) {
+    const symbol = asset.symbol.toUpperCase();
+    const ecosystemAndSymbol = `${asset.ecosystem}:${symbol}`;
+    if (!lookup.firstByEcosystemAndSymbol.has(ecosystemAndSymbol)) {
+      lookup.firstByEcosystemAndSymbol.set(ecosystemAndSymbol, asset);
+    }
+    lookup.assetIds.add(asset.assetId);
+    if (asset.ecosystem !== 'evm') continue;
+
+    pushCanonicalAssetBucket(lookup.evmBySymbol, symbol, asset);
+    const contractAddress = getContractAddressFromAssetId(asset.assetId);
+    if (contractAddress) {
+      pushCanonicalAssetBucket(lookup.evmByContract, contractAddress, asset);
+    }
+  }
+  canonicalAssetLookups.set(assets, lookup);
+  return lookup;
+};
+
+export const resolveSwapSourceAssetId = (
+  assets: readonly PortfolioCanonicalAsset[],
+  symbol: string,
+  accountKind: 'hive' | 'evm',
+  matchesEvmRow: (asset: PortfolioCanonicalAsset) => boolean,
+): string | undefined => {
+  const lookup = getCanonicalAssetLookup(assets);
+  const normalizedSymbol = symbol.toUpperCase();
+  if (accountKind === 'hive') {
+    const ecosystem = getHivePortfolioRowEcosystem(normalizedSymbol);
+    return lookup.firstByEcosystemAndSymbol.get(`${ecosystem}:${normalizedSymbol}`)
+      ?.assetId;
+  }
+  return lookup.evmBySymbol.get(normalizedSymbol)?.find(matchesEvmRow)?.assetId;
+};
 
 export type PortfolioPickerAsset = {
   assetId: string;

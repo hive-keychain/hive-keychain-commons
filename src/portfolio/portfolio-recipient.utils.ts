@@ -1,3 +1,5 @@
+import { ChainType } from '../evm/chains.interface';
+
 export type PortfolioMode = 'buy' | 'sell' | 'swap' | 'bridge';
 
 export type PortfolioEcosystem =
@@ -108,6 +110,17 @@ export const resolvePortfolioFlowAccountKindForAsset = (
 ): PortfolioFlowAccountKind | undefined => {
   if (!asset) return undefined;
   return isHivePortfolioEcosystem(asset.ecosystem) ? 'hive' : 'evm';
+};
+
+export const lastUsedSwapMatchesAccountType = (
+  fromAsset: PortfolioRecipientAsset | undefined,
+  accountType: ChainType | undefined,
+): boolean => {
+  const assetKind = resolvePortfolioFlowAccountKindForAsset(fromAsset);
+  return (
+    (assetKind === 'hive' && accountType === ChainType.HIVE) ||
+    (assetKind === 'evm' && accountType === ChainType.EVM)
+  );
 };
 
 export const PORTFOLIO_RECIPIENT_OTHER_VALUE = 'other';
